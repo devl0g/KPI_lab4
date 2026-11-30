@@ -29,55 +29,59 @@ sequenceDiagram
   Server-->>-Bot: newCommunityMessage[]
 
   loop Для кожного отриманого повідомлення спільноти
-    Bot->>+LLM: llmCheckSpam(messageText)
+    alt compareMessageIdToTheLast(messageId) вказує, що повідомлення ще не оброблене
+      Server->>Server: markMessageAsLast(messageId)
 
-    alt ШІ вважає повідомлення спамом
-      LLM-->>Bot: true
-    else ШІ вважає, що це не спам
-      LLM-->>Bot: false
-    end
-    deactivate LLM
+      Bot->>+LLM: llmCheckSpam(messageText)
 
-    opt Відповідь ШІ: true
-      Bot->>+Server: deleteMessage(botToken, messageId)
-      Server->>+DB: getBotCommunityDB(botToken)
-      DB-->>-Server: botCommunityModel|null
-      Server->>Server: isExists(botCommunityModel)
-      Server->>Server: verifyCommunityStatus(botCommunityModel)
+      alt ШІ вважає повідомлення спамом
+        LLM-->>Bot: true
+      else ШІ вважає, що це не спам
+        LLM-->>Bot: false
+      end
+      deactivate LLM
 
-      alt Бот не має спільноти або спільнота неактивна
-        Server-->>Bot: 403 Forbidden
-      else Спільнота валідна
-        Server->>+DB: getMessageDB(messageId)
-        DB-->>-Server: messageModel|null
+      opt Відповідь ШІ: true
+        Bot->>+Server: deleteMessage(botToken, messageId)
+        Server->>+DB: getBotCommunityDB(botToken)
+        DB-->>-Server: botCommunityModel|null
+        Server->>Server: isExists(botCommunityModel)
+        Server->>Server: verifyCommunityStatus(botCommunityModel)
 
-        alt Повідомлення не знайдено
-          Server-->>Bot: 404 Not Found
-        else Повідомлення знайдено
-          alt messageModel.community_id не дорівнює botCommunityModel.community_id
-            Server-->>Bot: 403 Forbidden
-          else Повідомлення належить спільноті бота
-            Server->>+DB: getMembershipDB(messageModel.community_id, messageModel.author_id)
-            DB-->>-Server: authorMembershipModel|null
+        alt Бот не має спільноти або спільнота неактивна
+          Server-->>Bot: 403 Forbidden
+        else Спільнота валідна
+          Server->>+DB: getMessageDB(messageId)
+          DB-->>-Server: messageModel|null
 
-            alt Членства автора не знайдено
-              Server->>+DB: deleteMessageDB(messageId)
-              DB-->>-Server: ok
-              Server-->>Bot: 200 OK
-            else Членство автора знайдено
-              Server->>Server: isPrivilegedCommunityRole(authorMembershipModel.community_role)
+          alt Повідомлення не знайдено
+            Server-->>Bot: 404 Not Found
+          else Повідомлення знайдено
+            alt messageModel.community_id не дорівнює botCommunityModel.community_id
+              Server-->>Bot: 403 Forbidden
+            else Повідомлення належить спільноті бота
+              Server->>+DB: getMembershipDB(messageModel.community_id, messageModel.author_id)
+              DB-->>-Server: authorMembershipModel|null
 
-              alt Роль автора привілейована
-                Server-->>Bot: 403 Forbidden
-              else Роль автора не привілейована
+              alt Членства автора не знайдено
                 Server->>+DB: deleteMessageDB(messageId)
                 DB-->>-Server: ok
                 Server-->>Bot: 200 OK
+              else Членство автора знайдено
+                Server->>Server: isPrivilegedCommunityRole(authorMembershipModel.community_role)
+
+                alt Роль автора привілейована
+                  Server-->>Bot: 403 Forbidden
+                else Роль автора не привілейована
+                  Server->>+DB: deleteMessageDB(messageId)
+                  DB-->>-Server: ok
+                  Server-->>Bot: 200 OK
+                end
               end
             end
           end
         end
+        deactivate Server
       end
-      deactivate Server
     end
   end
