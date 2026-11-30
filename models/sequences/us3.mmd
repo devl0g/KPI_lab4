@@ -12,6 +12,11 @@ sequenceDiagram
     Server-->>Bot: 401 Unauthorized
   end
 
+  alt communityHashMap.get(botCommunityModel.community_id) повертає значення
+    Server->>+DB: updateCommunityBotLastMessageReceiveIdDB(botCommunityModel.community_id, communityHashMapValue)
+    DB-->>-Server: ok
+  end
+
   Server->>+DB: getNewCommunityMessagesDB(botCommunityModel.community_id)
   DB-->>-Server: newCommunityMessage[]
   Server->>Server: getMaxMessageId(newCommunityMessage[])
